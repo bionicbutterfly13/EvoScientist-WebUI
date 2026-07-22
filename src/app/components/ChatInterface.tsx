@@ -52,6 +52,7 @@ import type {
 import { Assistant, Message } from "@langchain/langgraph-sdk";
 import { extractStringFromMessageContent } from "@/app/utils/utils";
 import { useChatContext } from "@/providers/ChatProvider";
+import { interruptValueKey } from "@/app/hooks/useChat";
 import { cn } from "@/lib/utils";
 import { formatModel } from "@/lib/model";
 import {
@@ -1022,8 +1023,12 @@ export const ChatInterface = React.memo<ChatInterfaceProps>(
         autoApprovedRef.current = null;
         return;
       }
-      if (autoApprovedRef.current === ir) return;
-      autoApprovedRef.current = ir;
+      // Compare by value key, not object identity: the SDK's interrupt getter
+      // returns a fresh object per access, so a reference guard never matches
+      // and would re-submit the approval on every render.
+      const irKey = interruptValueKey(ir);
+      if (autoApprovedRef.current === irKey) return;
+      autoApprovedRef.current = irKey;
       resumeInterrupt({
         decisions: actionRequests.map(() => ({ type: "approve" })),
       });

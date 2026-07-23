@@ -98,7 +98,7 @@ function totalTextLength(msgs: Message[]): number {
  * `value` payload because both the live SDK interrupt and the getState-fetched
  * one share it (and a fresh object identity each poll can't be compared).
  */
-function interruptValueKey(i: unknown): string | null {
+export function interruptValueKey(i: unknown): string | null {
   if (!i || typeof i !== "object") return null;
   try {
     return JSON.stringify((i as { value?: unknown }).value ?? null);
@@ -339,6 +339,12 @@ export function useChat({
     },
     [threadId]
   );
+  // Identity-stable dependency for the recovery effect below: the SDK's
+  // `stream.interrupt` getter fabricates a fresh object on every access while
+  // the thread head still shows a pending `next` (bare breakpoint), so
+  // depending on the raw object re-arms the effect every render — an infinite
+  // setState loop that starves React and leaves the Stop button stuck.
+  const liveInterruptKey = interruptValueKey(stream.interrupt);
   useEffect(() => {
     if (!threadId) {
       setFetchedInterrupt(undefined);
@@ -442,9 +448,10 @@ export function useChat({
       if (timer) clearTimeout(timer);
     };
     // Precise deps on purpose: re-running on the whole `stream` object (new each
-    // render) would loop the getState fetch.
+    // render) would loop the getState fetch; `liveInterruptKey` stands in for
+    // `stream.interrupt`, whose identity is unstable across renders.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [threadId, stream.interrupt, stream.isLoading, client]);
+  }, [threadId, liveInterruptKey, stream.isLoading, client]);
 
   // Show the live interrupt unless it's the exact one the server told us was
   // resolved (then fall through to the fetched one, usually undefined → composer
